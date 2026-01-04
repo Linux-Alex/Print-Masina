@@ -28,6 +28,10 @@ public:
 protected:
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dragLeaveEvent(QDragLeaveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private slots:
     void onAddFiles();
@@ -77,5 +81,9 @@ private:
     void printFilesSequentially(int copies);
 
     PlatformIntegration *platformIntegration;
+
+    // Helper function
+    void addFilesToList(const QStringList &files);
+    void updateFileListOrder();
 };
 #endif // MAINWINDOW_H

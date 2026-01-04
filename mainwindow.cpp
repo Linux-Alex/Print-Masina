@@ -2,6 +2,7 @@
 #include "./ui_mainwindow.h"
 #include "printprogressdialog.h"
 #include "settingsmanager.h"
+#include "platformintegration.h"
 #include <QFileDialog>
 #include <QPrinterInfo>
 #include <QMessageBox>
@@ -27,7 +28,13 @@
 #include <QPrinter>
 #include <QElapsedTimer>
 #include <QToolBar>
-#include "platformintegration.h"
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDragLeaveEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QUrl>
+#include <QFileInfo>
 
 MainWindow::MainWindow(QWidget *parent, const QStringList &files)
     : QMainWindow(parent)
@@ -43,9 +50,14 @@ MainWindow::MainWindow(QWidget *parent, const QStringList &files)
     // Load settings before setting up UI
     loadSettings();
 
-    setupUi();
     setupConnections();
+    setupUi();
     loadInitialFiles(files);
+
+    // Enable drag and drop
+    setAcceptDrops(true);
+    ui->listFilesToPrint->setAcceptDrops(true);
+    ui->listFilesToPrint->setDragDropMode(QAbstractItemView::DropOnly);
 
     // Create menu
     createMenus();
@@ -63,30 +75,24 @@ void MainWindow::onAddFiles()
 {
     QStringList files = QFileDialog::getOpenFileNames(
         this,
-        "Izberite PDF datoteke",
+        "Izberi PDF datoteke",
         QDir::homePath(),
         "PDF datoteke (*.pdf);;Vse datoteke (*.*)"
-    );
+        );
 
-    for(const QString &file : files) {
-        QFileInfo fileInfo(file);
-        if(fileInfo.suffix().toLower() == "pdf" && !currentFiles.contains(file)) {
-            QListWidgetItem *item = new QListWidgetItem(fileInfo.fileName());
-            item->setToolTip(file);
-            ui->listFilesToPrint->addItem(item);
-            currentFiles.append(file);
-        }
-    }
-
-    updatePrintButtonState();
+    addFilesToList(files);
 }
 
 void MainWindow::onRemoveSelected()
 {
     QList<QListWidgetItem*> selectedItems = ui->listFilesToPrint->selectedItems();
 
-    for(QListWidgetItem *item : selectedItems) {
-        currentFiles.removeAll(item->text());
+    for (QListWidgetItem *item : selectedItems) {
+        QString filePath = item->data(Qt::UserRole).toString();
+        if (filePath.isEmpty()) {
+            filePath = item->text();
+        }
+        currentFiles.removeAll(filePath);
         delete item;
     }
 
@@ -224,21 +230,7 @@ void MainWindow::setupUi()
 
 void MainWindow::loadInitialFiles(const QStringList &files)
 {
-    for(const QString &file : files) {
-        if(QFile::exists(file)) {
-            QFileInfo fileInfo(file);
-
-            if(fileInfo.suffix().toLower() == "pdf") {
-                QListWidgetItem *item = new QListWidgetItem(fileInfo.fileName());
-                item->setToolTip(file);
-                // Add items
-                ui->listFilesToPrint->addItem(file);
-                currentFiles.append(file);
-            }
-        }
-    }
-
-    updatePrintButtonState();
+    addFilesToList(files);
 }
 
 void MainWindow::setupConnections()
@@ -274,6 +266,25 @@ void MainWindow::setupConnections()
     connect(platformIntegration, &PlatformIntegration::installationStatusChanged,
             this, &MainWindow::onIntegrationStatusChanged);
 
+    // Connect iternal move to update file list order
+    connect(ui->listFilesToPrint->model(), &QAbstractItemModel::rowsMoved,
+            this, &MainWindow::updateFileListOrder);
+}
+
+void MainWindow::updateFileListOrder()
+{
+    // Update currentFiles list to match the new order
+    currentFiles.clear();
+    for (int i = 0; i < ui->listFilesToPrint->count(); ++i) {
+        QListWidgetItem *item = ui->listFilesToPrint->item(i);
+        QString filePath = item->data(Qt::UserRole).toString();
+        if (!filePath.isEmpty()) {
+            currentFiles.append(filePath);
+        } else {
+            // Fallback to text if no UserRole data
+            currentFiles.append(item->text());
+        }
+    }
 }
 
 void MainWindow::onAdvancedSettings()
@@ -629,6 +640,162 @@ void MainWindow::showEvent(QShowEvent *event)
     updateStatusBar();
 }
 
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (event->mimeData()->hasUrls()) {
+        // Check if any of the URLs are PDFs
+        bool hasPDFs = false;
+        QList<QUrl> urlList = event->mimeData()->urls();
+
+        for (const QUrl &url : urlList) {
+            QString filePath = url.toLocalFile();
+            if (!filePath.isEmpty()) {
+                QFileInfo fileInfo(filePath);
+                if (fileInfo.suffix().toLower() == "pdf") {
+                    hasPDFs = true;
+                    break;
+                }
+            }
+        }
+
+        if (hasPDFs) {
+            event->acceptProposedAction();
+
+            // Visual feedback
+            ui->listFilesToPrint->setStyleSheet(
+                "QListWidget {"
+                "    border: 2px dashed #0078d4;"
+                "    background-color: #f0f8ff;"
+                "}"
+                );
+        }
+    }
+}
+
+void MainWindow::dragMoveEvent(QDragMoveEvent *event)
+{
+    // Accept if the drag contains URLs (files)
+    if (event->mimeData()->hasUrls()) {
+        event->acceptProposedAction();
+    }
+}
+
+void MainWindow::dragLeaveEvent(QDragLeaveEvent *event)
+{
+    Q_UNUSED(event);
+
+    // Restore normal style
+    ui->listFilesToPrint->setStyleSheet(
+        "QListWidget {"
+        "    border: 1px solid #ccc;"
+        "    border-radius: 3px;"
+        "    padding: 2px;"
+        "    background-color: white;"
+        "}"
+        "QListWidget::item {"
+        "    padding: 5px;"
+        "}"
+        "QListWidget::item:selected {"
+        "    background-color: #0078d4;"
+        "    color: white;"
+        "}"
+    );
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    const QMimeData *mimeData = event->mimeData();
+
+    if (mimeData->hasUrls()) {
+        QStringList files;
+        QList<QUrl> urlList = mimeData->urls();
+
+        for (const QUrl &url : urlList) {
+            QString filePath = url.toLocalFile();
+            if (!filePath.isEmpty()) {
+                files.append(filePath);
+            }
+        }
+
+        if (!files.isEmpty()) {
+            addFilesToList(files);
+            event->acceptProposedAction();
+        }
+    }
+
+    // Restore normal style
+    dragLeaveEvent(nullptr);
+}
+
+// Helper function to add files to the list
+void MainWindow::addFilesToList(const QStringList &files)
+{
+    int addedCount = 0;
+
+    for (const QString &filePath : files) {
+        QFileInfo fileInfo(filePath);
+
+        // Check if it's a PDF file
+        if (fileInfo.suffix().toLower() != "pdf") {
+            continue;
+        }
+
+        // Check if file already exists in list
+        if (currentFiles.contains(filePath)) {
+            continue;
+        }
+
+        // Add to list widget
+        QListWidgetItem *item = new QListWidgetItem(fileInfo.fileName());
+        item->setToolTip(filePath);
+        item->setData(Qt::UserRole, filePath);
+
+        // Set icon for PDF files
+        QIcon pdfIcon = QIcon::fromTheme("application-pdf");
+        if (pdfIcon.isNull()) {
+            // Fallback icon
+            pdfIcon = QIcon::fromTheme("document");
+        }
+        item->setIcon(pdfIcon);
+
+        ui->listFilesToPrint->addItem(item);
+        currentFiles.append(filePath);
+        addedCount++;
+
+        // Add to recent files
+        SettingsManager::instance().addRecentFile(filePath);
+    }
+
+    if (addedCount > 0) {
+        updatePrintButtonState();
+        updateStatusBar();
+
+        // Show feedback
+        statusBar()->showMessage(
+            QString("Dodano %1 datotek").arg(addedCount),
+            3000
+            );
+    } else {
+        // Check if any files were non-PDF
+        bool hasNonPDF = false;
+        for (const QString &filePath : files) {
+            QFileInfo fileInfo(filePath);
+            if (fileInfo.suffix().toLower() != "pdf") {
+                hasNonPDF = true;
+                break;
+            }
+        }
+
+        if (hasNonPDF) {
+            QMessageBox::information(this, "PrintMašina",
+                                     "Samo PDF datoteke so podprte.\n"
+                                     "Preverite, da vlečete PDF datoteke.");
+        }
+    }
+
+    updatePrintButtonState();
+}
+
 void MainWindow::loadSettings()
 {
     SettingsManager& settings = SettingsManager::instance();
@@ -867,7 +1034,8 @@ void MainWindow::createMenus()
 
     // Integration Menu
     QMenu *integrationMenu = menuBar()->addMenu("Integracija");
-    integrationMenu->setIcon(QIcon::fromTheme("preferences-desktop-launch-feedback"));
+    // integrationMenu->setIcon(QIcon::fromTheme("preferences-desktop-launch-feedback"));
+    integrationMenu->setToolTipsVisible(true);
 
     // Check current integration status
     bool contextMenuInstalled = platformIntegration->isContextMenuInstalled();
@@ -941,7 +1109,7 @@ void MainWindow::createMenus()
 
     // Statistics Menu
     QMenu *statsMenu = menuBar()->addMenu("Statistika");
-    statsMenu->setIcon(QIcon::fromTheme("office-chart-bar"));
+    // statsMenu->setIcon(QIcon::fromTheme("office-chart-bar"));
 
     QAction *showStatsAction = new QAction("Prikaži statistiko...", this);
     showStatsAction->setIcon(QIcon::fromTheme("document-properties"));
@@ -1008,7 +1176,7 @@ void MainWindow::createMenus()
 
     // Help Menu
     QMenu *helpMenu = menuBar()->addMenu("Pomoč");
-    helpMenu->setIcon(QIcon::fromTheme("help-contents"));
+    // helpMenu->setIcon(QIcon::fromTheme("help-contents"));
 
     QAction *userGuideAction = new QAction("Uporabniški vodnik", this);
     userGuideAction->setIcon(QIcon::fromTheme("help-contents"));
@@ -1073,29 +1241,6 @@ void MainWindow::createMenus()
                            "<p><b>Licenca:</b> GPL v3</p>");
     });
     helpMenu->addAction(aboutAction);
-
-    // Add toolbar for quick access
-    QToolBar *toolbar = addToolBar("Glavno orodje");
-    toolbar->setMovable(false);
-    toolbar->setIconSize(QSize(32, 32));
-
-    toolbar->addAction(addAction);
-    toolbar->addAction(removeAction);
-    toolbar->addAction(clearAction);
-    toolbar->addSeparator();
-    toolbar->addAction(printAction);
-    toolbar->addSeparator();
-
-    // Add quick printer selection combo to toolbar
-    toolbar->addWidget(new QLabel(" Tiskalnik: "));
-    QComboBox *toolbarPrinterCombo = new QComboBox();
-    toolbarPrinterCombo->addItems(QPrinterInfo::availablePrinterNames());
-    toolbarPrinterCombo->setCurrentText(selectedPrinter);
-    // connect(toolbarPrinterCombo, &QComboBox::currentTextChanged,
-    //         this, &MainWindow::onPrinterChanged);
-    // connect(this, &MainWindow::onPrinterChanged,
-    //         toolbarPrinterCombo, &QComboBox::setCurrentText);
-    toolbar->addWidget(toolbarPrinterCombo);
 
     // Update window title with version
     setWindowTitle(QString("PrintMašina v1.0.0 - %1 datotek").arg(currentFiles.size()));
