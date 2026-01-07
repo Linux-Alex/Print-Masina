@@ -24,6 +24,7 @@ class MainWindow : public QMainWindow
 public:
     MainWindow(QWidget *parent = nullptr, const QStringList &files = QStringList());
     ~MainWindow();
+    void addFilesToList(const QStringList &files);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -83,7 +84,6 @@ private:
     PlatformIntegration *platformIntegration;
 
     // Helper function
-    void addFilesToList(const QStringList &files);
     void updateFileListOrder();
 };
 #endif // MAINWINDOW_H

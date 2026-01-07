@@ -9,8 +9,8 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets LinguistTools Gui PrintSupport Pdf PdfWidgets SvgWidgets)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets LinguistTools Gui PrintSupport Pdf PdfWidgets SvgWidgets)
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets LinguistTools Gui PrintSupport Pdf PdfWidgets SvgWidgets Network)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets LinguistTools Gui PrintSupport Pdf PdfWidgets SvgWidgets Network)
 
 set(TS_FILES PrintMasina_sl_SI.ts)
 
@@ -32,6 +32,9 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         settingsmanager.h settingsmanager.cpp
         platformintegration.h platformintegration.cpp
         printersvgwidget.h printersvgwidget.cpp
+        resources.qrc
+        app.rc
+        singleinstance.h singleinstance.cpp
     )
     target_include_directories(PrintMasina PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # Define target properties for Android with Qt 6 as:
@@ -63,6 +66,7 @@ if(WIN32)
         Qt${QT_VERSION_MAJOR}::Pdf
         Qt${QT_VERSION_MAJOR}::PdfWidgets
         Qt${QT_VERSION_MAJOR}::SvgWidgets
+        Qt${QT_VERSION_MAJOR}::Network
         shell32  # For SHChangeNotify
     )
 else()
@@ -72,6 +76,7 @@ else()
         Qt${QT_VERSION_MAJOR}::Pdf
         Qt${QT_VERSION_MAJOR}::PdfWidgets
         Qt${QT_VERSION_MAJOR}::SvgWidgets
+        Qt${QT_VERSION_MAJOR}::Network
     )
 endif()
 

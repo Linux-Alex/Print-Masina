@@ -10,11 +10,15 @@
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <winreg.h>
+#include <shlobj.h>
+#include <string>
+#include <locale>
+#include <codecvt>
 #endif
 
 PlatformIntegration::PlatformIntegration(QObject *parent)
     : QObject(parent)
-    , m_contextMenuName("Natistni z PrintMašino")
+    , m_contextMenuName("Natistni s Print Mašino")
 {
 }
 
@@ -25,17 +29,37 @@ bool PlatformIntegration::isContextMenuInstalled() const
     return desktopFile.exists();
 
 #elif defined(Q_OS_WIN)
-    // Check registry
+    // Check registry using Unicode API
     HKEY hKey;
-    LONG result = RegOpenKeyExA(HKEY_CLASSES_ROOT,
-                                "SystemFileAssociations\\.pdf\\Shell\\PrintWithPrintMašina",
+
+    // First check if the main key exists
+    std::wstring mainKeyPath = L"SystemFileAssociations\\.pdf\\Shell\\PrintWithPrintMašina";
+    LONG result = RegOpenKeyExW(HKEY_CLASSES_ROOT,
+                                mainKeyPath.c_str(),
                                 0, KEY_READ, &hKey);
 
-    if (result == ERROR_SUCCESS) {
-        RegCloseKey(hKey);
-        return true;
+    if (result != ERROR_SUCCESS) {
+        qDebug() << "Main registry key not found";
+        return false;
     }
-    return false;
+
+    RegCloseKey(hKey);
+
+    // Also check if the command subkey exists
+    std::wstring commandKeyPath = L"SystemFileAssociations\\.pdf\\Shell\\PrintWithPrintMašina\\command";
+    result = RegOpenKeyExW(HKEY_CLASSES_ROOT,
+                           commandKeyPath.c_str(),
+                           0, KEY_READ, &hKey);
+
+    if (result != ERROR_SUCCESS) {
+        qDebug() << "Command registry key not found";
+        return false;
+    }
+
+    RegCloseKey(hKey);
+
+    qDebug() << "Context menu registry entries found";
+    return true;
 
 #else
     return false;
@@ -108,7 +132,7 @@ PlatformIntegration::InstallStatus PlatformIntegration::uninstallContextMenu()
     }
     return Failed;
 
-#elif defined(Q_OS_WIN
+#elif defined(Q_OS_WIN)
     if (removeRegistryEntries()) {
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
         emit installationStatusChanged(false);
@@ -195,7 +219,7 @@ bool PlatformIntegration::createDesktopFile(const QString &appPath) const
     out << "StartupNotify=true\n";
     out << "\n";
     out << "[Desktop Action Print]\n";
-    out << "Name=Natisni z PrintMašino\n";
+    out << "Name=Natisni s Print Mašino\n";
     out << "Exec=" << escapedPath << " %F\n";
     out << "Icon=printer\n";
 
@@ -269,60 +293,119 @@ QString PlatformIntegration::getExecutablePath() const
 #ifdef Q_OS_WIN
 bool PlatformIntegration::createRegistryEntries(const QString &appPath) const
 {
-    QString command = QString("\"%1\" \"%2\"").arg(appPath).arg("%1");
+    // For multiple files, we need to use a different approach
+    // The command should handle multiple file arguments
+    QString command = QString("\"%1\"").arg(appPath);
+
+    // For multiple file selection, we'll append all files as arguments
+    // Windows shell will pass each selected file as separate arguments
+
+    qDebug() << "Creating registry entries with command:" << command;
+    qDebug() << "App path:" << appPath;
 
     // Create registry entries for PDF files
     HKEY hKey;
     LONG result;
+    DWORD disposition;
 
     // Create PrintMašina key
-    result = RegCreateKeyExA(HKEY_CLASSES_ROOT,
-                             "SystemFileAssociations\\.pdf\\Shell\\PrintWithPrintMašina",
-                             0, nullptr, REG_OPTION_NON_VOLATILE,
-                             KEY_WRITE, nullptr, &hKey, nullptr);
+    std::wstring regPath = L"SystemFileAssociations\\.pdf\\Shell\\PrintWithPrintMašina";
 
-    if (result != ERROR_SUCCESS) return false;
+    result = RegCreateKeyExW(HKEY_CLASSES_ROOT,
+                             regPath.c_str(),
+                             0, nullptr, REG_OPTION_NON_VOLATILE,
+                             KEY_WRITE, nullptr, &hKey, &disposition);
+
+    if (result != ERROR_SUCCESS) {
+        DWORD error = GetLastError();
+        qWarning() << "Failed to create registry key. Error code:" << error;
+        return false;
+    }
 
     // Set display name
-    const char *displayName = "Natistni z PrintMašino";
-    result = RegSetValueExA(hKey, nullptr, 0, REG_SZ,
-                            (const BYTE*)displayName, strlen(displayName) + 1);
+    std::wstring displayName = L"Natisni s Print Mašino";
+    result = RegSetValueExW(hKey, nullptr, 0, REG_SZ,
+                            reinterpret_cast<const BYTE*>(displayName.c_str()),
+                            (displayName.length() + 1) * sizeof(wchar_t));
+
     if (result != ERROR_SUCCESS) {
+        qWarning() << "Failed to set registry value. Error code:" << GetLastError();
         RegCloseKey(hKey);
         return false;
+    }
+
+    // Set MultiSelectModel to Player for multiple file support
+    // This tells Windows to pass all selected files to a single instance
+    std::wstring multiSelectModel = L"Player";
+    result = RegSetValueExW(hKey, L"MultiSelectModel", 0, REG_SZ,
+                            reinterpret_cast<const BYTE*>(multiSelectModel.c_str()),
+                            (multiSelectModel.length() + 1) * sizeof(wchar_t));
+
+    if (result != ERROR_SUCCESS) {
+        qWarning() << "Failed to set MultiSelectModel. Error code:" << GetLastError();
+        // Continue anyway, as this is not critical
     }
 
     RegCloseKey(hKey);
 
     // Create command key
-    result = RegCreateKeyExA(HKEY_CLASSES_ROOT,
-                             "SystemFileAssociations\\.pdf\\Shell\\PrintWithPrintMašina\\command",
+    std::wstring commandPath = regPath + L"\\command";
+    result = RegCreateKeyExW(HKEY_CLASSES_ROOT,
+                             commandPath.c_str(),
                              0, nullptr, REG_OPTION_NON_VOLATILE,
-                             KEY_WRITE, nullptr, &hKey, nullptr);
+                             KEY_WRITE, nullptr, &hKey, &disposition);
 
-    if (result != ERROR_SUCCESS) return false;
+    if (result != ERROR_SUCCESS) {
+        qWarning() << "Failed to create command key. Error code:" << GetLastError();
+        return false;
+    }
 
-    // Set command
-    QByteArray commandBytes = command.toUtf8();
-    result = RegSetValueExA(hKey, nullptr, 0, REG_SZ,
-                            (const BYTE*)commandBytes.constData(), commandBytes.size() + 1);
+    // Set command - Windows will append all selected files as arguments
+    std::wstring commandStr = command.toStdWString();
+    result = RegSetValueExW(hKey, nullptr, 0, REG_SZ,
+                            reinterpret_cast<const BYTE*>(commandStr.c_str()),
+                            (commandStr.length() + 1) * sizeof(wchar_t));
 
     RegCloseKey(hKey);
-    return (result == ERROR_SUCCESS);
+
+    if (result != ERROR_SUCCESS) {
+        qWarning() << "Failed to set command value. Error code:" << GetLastError();
+        return false;
+    }
+
+    qDebug() << "Registry entries created successfully!";
+    return true;
 }
 
 bool PlatformIntegration::removeRegistryEntries() const
 {
     // Delete the entire PrintMašina registry tree
-    LONG result = RegDeleteTreeA(HKEY_CLASSES_ROOT,
-                                 "SystemFileAssociations\\.pdf\\Shell\\PrintWithPrintMašina");
+    std::wstring regPath = L"SystemFileAssociations\\.pdf\\Shell\\PrintWithPrintMašina";
+    LONG result = RegDeleteTreeW(HKEY_CLASSES_ROOT, regPath.c_str());
 
-    return (result == ERROR_SUCCESS || result == ERROR_FILE_NOT_FOUND);
+    if (result == ERROR_SUCCESS) {
+        qDebug() << "Registry entries removed successfully";
+        return true;
+    } else if (result == ERROR_FILE_NOT_FOUND) {
+        qDebug() << "Registry entries not found (already removed)";
+        return true;
+    } else {
+        DWORD error = GetLastError();
+        qWarning() << "Failed to remove registry entries. Error code:" << error;
+
+        if (error == ERROR_ACCESS_DENIED) {
+            qWarning() << "Access denied! Need administrator privileges.";
+        }
+        return false;
+    }
 }
 
 QString PlatformIntegration::getExecutablePath() const
 {
     QString path = QCoreApplication::applicationFilePath();
-    return QDir::toNativeSeparators(path);
+    QString nativePath = QDir::toNativeSeparators(path);
+
+    qDebug() << "Executable path:" << nativePath;
+    return nativePath;
 }
 #endif

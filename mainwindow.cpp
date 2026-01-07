@@ -48,9 +48,9 @@ MainWindow::MainWindow(QWidget *parent, const QStringList &files)
     ui->setupUi(this);
 
     // Load settings before setting up UI
-    loadSettings();
 
     setupConnections();
+    loadSettings();
     setupUi();
     loadInitialFiles(files);
 
@@ -137,19 +137,20 @@ void MainWindow::updatePrintButtonState()
 {
     bool hasFiles = !currentFiles.isEmpty();
     bool hasSelection = !ui->listFilesToPrint->selectedItems().isEmpty();
+    bool isPrinting = printingInProgress;
 
-    ui->btnPrint->setEnabled(hasFiles && !printingInProgress);
-    ui->btnRemove->setEnabled(hasSelection && !printingInProgress);
-    ui->btnClear->setEnabled(hasFiles && !printingInProgress);
-    ui->btnAdd->setEnabled(!printingInProgress);
-    ui->cmbPrinterList->setEnabled(!printingInProgress);
-    ui->radioColor->setEnabled(!printingInProgress);
-    ui->radioGrayscale->setEnabled(!printingInProgress);
-    ui->radioOneDuplex->setEnabled(!printingInProgress);
-    ui->radioDuplexBoth->setEnabled(!printingInProgress);
+    ui->btnPrint->setEnabled(hasFiles && !isPrinting);
+    ui->btnRemove->setEnabled(hasSelection && !isPrinting);
+    ui->btnClear->setEnabled(hasFiles && !isPrinting);
+    ui->btnAdd->setEnabled(!isPrinting);
+    ui->cmbPrinterList->setEnabled(!isPrinting);
+    ui->radioColor->setEnabled(!isPrinting);
+    ui->radioGrayscale->setEnabled(!isPrinting);
+    ui->radioOneDuplex->setEnabled(!isPrinting);
+    ui->radioDuplexBoth->setEnabled(!isPrinting);
 
     // Update print button text with count
-    if (printingInProgress) {
+    if (isPrinting) {
         ui->btnPrint->setText("TISKANJE V TEKU...");
     }
     else if(hasFiles) {
@@ -158,6 +159,13 @@ void MainWindow::updatePrintButtonState()
     else {
         ui->btnPrint->setText("TISKAJ");
     }
+
+    // Debug output to verify
+    qDebug() << "updatePrintButtonState called:";
+    qDebug() << "  hasFiles:" << hasFiles;
+    qDebug() << "  hasSelection:" << hasSelection;
+    qDebug() << "  isPrinting:" << isPrinting;
+    qDebug() << "  btnRemove enabled:" << ui->btnRemove->isEnabled();
 }
 
 void MainWindow::onPrinterChanged(int index)
@@ -269,6 +277,10 @@ void MainWindow::setupConnections()
     // Connect iternal move to update file list order
     connect(ui->listFilesToPrint->model(), &QAbstractItemModel::rowsMoved,
             this, &MainWindow::updateFileListOrder);
+
+    // Connect selection change to update button state
+    connect(ui->listFilesToPrint, &QListWidget::itemSelectionChanged,
+            this, &MainWindow::updatePrintButtonState);
 }
 
 void MainWindow::updateFileListOrder()
@@ -377,28 +389,37 @@ void MainWindow::printFiles()
 
     SettingsManager& settings = SettingsManager::instance();
 
-    // Show print dialog once for all files
-    QPrinter printer(QPrinter::HighResolution);
-    printer.setPrinterName(selectedPrinter);
-    printer.setColorMode(colorMode);
-    printer.setDuplex(duplexMode);
-    printer.setPageSize(settings.getPageSize());
-    printer.setCopyCount(settings.copies());
+    // Use the settings from the UI (no additional dialog)
+    int copies = settings.copies();
 
-    if (settings.orientation() == "Landscape") {
-        printer.setPageOrientation(QPageLayout::Landscape);
-    } else {
-        printer.setPageOrientation(QPageLayout::Portrait);
-    }
+    // Ask for confirmation with current settings
+    QString settingsSummary = QString(
+                                  "Ali želite natisniti %1 datotek?\n\n"
+                                  "Nastavitve tiskanja:\n"
+                                  "• Tiskalnik: %2\n"
+                                  "• Kopije: %3\n"
+                                  "• Barvni način: %4\n"
+                                  "• Duplex: %5\n"
+                                  "• Velikost papirja: %6\n"
+                                  "• Usmerjenost: %7"
+                                  ).arg(currentFiles.size())
+                                  .arg(selectedPrinter)
+                                  .arg(copies)
+                                  .arg(colorMode == QPrinter::Color ? "Barvno" : "Sivo")
+                                  .arg(duplexMode == QPrinter::DuplexAuto ? "Obojestransko" : "Enostransko")
+                                  .arg(settings.paperSize())
+                                  .arg(settings.orientation());
 
-    QPrintDialog printDialog(&printer, this);
-    printDialog.setWindowTitle("PrintMašina - Nastavitve tiskanja");
+    QMessageBox::StandardButton reply = QMessageBox::question(
+        this,
+        "Potrditev tiskanja",
+        settingsSummary,
+        QMessageBox::Yes | QMessageBox::Cancel
+        );
 
-    if (printDialog.exec() != QDialog::Accepted) {
+    if (reply != QMessageBox::Yes) {
         return; // User canceled
     }
-
-    int copies = printer.copyCount();
 
     // Optional: Show preview if enabled
     if (settings.showPreview()) {
@@ -452,11 +473,11 @@ void MainWindow::printFilesSequentially(int copies)
             QApplication::processEvents(); // Keep UI responsive
         }
 
-        // Create new printer for each file (QPrinter is not copyable)
+        // Create new printer for each file with current settings
         QPrinter printer(QPrinter::HighResolution);
         printer.setPrinterName(selectedPrinter);
-        printer.setColorMode(colorMode);
-        printer.setDuplex(duplexMode);
+        printer.setColorMode(colorMode);  // Make sure to use the colorMode from UI
+        printer.setDuplex(duplexMode);    // Make sure to use the duplexMode from UI
         printer.setPageSize(SettingsManager::instance().getPageSize());
         printer.setCopyCount(copies);
 
@@ -465,6 +486,11 @@ void MainWindow::printFilesSequentially(int copies)
         } else {
             printer.setPageOrientation(QPageLayout::Portrait);
         }
+
+        qDebug() << "Printing file" << filePath << "with color mode:"
+                 << (colorMode == QPrinter::Color ? "Color" : "Grayscale")
+                 << "duplex mode:"
+                 << (duplexMode == QPrinter::DuplexAuto ? "Auto" : "None");
 
         // Print this file
         bool success = printPdfFile(filePath, printer);
@@ -538,6 +564,11 @@ bool MainWindow::printPdfFile(const QString &filePath, QPrinter &printer)
         return false;
     }
 
+    // Debug output
+    qDebug() << "Printing file:" << filePath;
+    qDebug() << "Printer color mode:" << (printer.colorMode() == QPrinter::Color ? "Color" : "Grayscale");
+    qDebug() << "Printer name:" << printer.printerName();
+
     // Load PDF document
     QPdfDocument pdfDocument;
     QPdfDocument::Error error = pdfDocument.load(filePath);
@@ -568,33 +599,93 @@ bool MainWindow::printPdfFile(const QString &filePath, QPrinter &printer)
             }
         }
 
-        // Render PDF page to image - use reasonable size
         QSize imageSize(1240, 1754); // A4 at ~150 DPI
         QImage pageImage = pdfDocument.render(page, imageSize);
 
         if (pageImage.isNull()) {
-            // Try smaller size
             imageSize = QSize(620, 877);
             pageImage = pdfDocument.render(page, imageSize);
 
             if (pageImage.isNull()) {
                 qWarning() << "Failed to render page" << page;
-                // Create placeholder
                 pageImage = QImage(imageSize, QImage::Format_RGB32);
                 pageImage.fill(Qt::white);
                 QPainter imgPainter(&pageImage);
+                imgPainter.setPen(Qt::black);
                 imgPainter.drawText(100, 100,
                                     QString("Stran %1 - %2").arg(page + 1).arg(fileInfo.fileName()));
                 imgPainter.end();
             }
         }
 
-        // Calculate scaling to fit page
+        // Debug: Check the original image
+        qDebug() << "Page" << page << "image format:" << pageImage.format();
+        qDebug() << "Page" << page << "image has alpha channel:" << pageImage.hasAlphaChannel();
+
+        // If grayscale mode is selected
+        if (printer.colorMode() == QPrinter::GrayScale) {
+            // First, check if the image is already in a format we can work with
+            if (pageImage.format() == QImage::Format_ARGB32 ||
+                pageImage.format() == QImage::Format_RGBA8888 ||
+                pageImage.format() == QImage::Format_RGB32) {
+
+                // Create grayscale image
+                QImage grayscaleImage(pageImage.size(), QImage::Format_Grayscale8);
+
+                // Manually convert each pixel
+                for (int y = 0; y < pageImage.height(); ++y) {
+                    const QRgb *src = reinterpret_cast<const QRgb*>(pageImage.constScanLine(y));
+                    uchar *dst = grayscaleImage.scanLine(y);
+
+                    for (int x = 0; x < pageImage.width(); ++x) {
+                        QRgb pixel = src[x];
+
+                        // Extract alpha if present
+                        int alpha = qAlpha(pixel);
+
+                        // Convert to grayscale using proper luminance formula
+                        // Standard luminance formula: 0.299*R + 0.587*G + 0.114*B
+                        int red = qRed(pixel);
+                        int green = qGreen(pixel);
+                        int blue = qBlue(pixel);
+                        int gray = (red * 299 + green * 587 + blue * 114) / 1000;
+
+                        // Apply alpha if image has transparency
+                        if (alpha < 255) {
+                            // Blend with white background (255)
+                            gray = (gray * alpha + 255 * (255 - alpha)) / 255;
+                        }
+
+                        // Ensure value is in 0-255 range
+                        gray = qBound(0, gray, 255);
+
+                        dst[x] = static_cast<uchar>(gray);
+                    }
+                }
+                pageImage = grayscaleImage;
+
+                // Debug: Check a few sample pixels
+                qDebug() << "After grayscale conversion - sample pixels:";
+                for (int i = 0; i < 5; i++) {
+                    QRgb originalPixel = pageImage.pixel(i, 0);
+                    qDebug() << "  Pixel" << i << "gray value:" << qRed(originalPixel);
+                }
+            } else {
+                // For other formats, use Qt's built-in conversion
+                pageImage = pageImage.convertToFormat(QImage::Format_Grayscale8);
+            }
+        } else {
+            // For color mode, ensure we have a compatible format
+            if (pageImage.format() != QImage::Format_RGB32 &&
+                pageImage.format() != QImage::Format_ARGB32) {
+                pageImage = pageImage.convertToFormat(QImage::Format_RGB32);
+            }
+        }
+
         qreal xScale = pageRect.width() / pageImage.width();
         qreal yScale = pageRect.height() / pageImage.height();
         qreal scale = qMin(xScale, yScale);
 
-        // Calculate position to center image
         qreal xPos = pageRect.left() + (pageRect.width() - pageImage.width() * scale) / 2;
         qreal yPos = pageRect.top() + (pageRect.height() - pageImage.height() * scale) / 2;
 
@@ -602,13 +693,10 @@ bool MainWindow::printPdfFile(const QString &filePath, QPrinter &printer)
                           pageImage.width() * scale,
                           pageImage.height() * scale);
 
-        // Draw the image
         painter.drawImage(targetRect, pageImage);
 
-        // Process events to keep UI responsive
         QCoreApplication::processEvents();
 
-        // Check for cancellation
         if (progressDialog && progressDialog->wasCanceled()) {
             success = false;
             break;
@@ -618,10 +706,9 @@ bool MainWindow::printPdfFile(const QString &filePath, QPrinter &printer)
     painter.end();
     pdfDocument.close();
 
-    // Force painter to finish and printer to process
     QElapsedTimer timer;
     timer.start();
-    while (timer.elapsed() < 1000) { // Wait 1 second for printer
+    while (timer.elapsed() < 1000) {
         QCoreApplication::processEvents();
     }
 
@@ -809,10 +896,12 @@ void MainWindow::loadSettings()
     // Load color mode
     bool useColor = settings.colorMode();
     colorMode = useColor ? QPrinter::Color : QPrinter::GrayScale;
+    ((QRadioButton*)(colorMode ? ui->radioColor : ui->radioGrayscale))->setChecked(true);
 
     // Load duplex mode
     bool useDuplex = settings.duplexMode();
     duplexMode = useDuplex ? QPrinter::DuplexAuto : QPrinter::DuplexNone;
+    ((QRadioButton*)(useDuplex ? ui->radioDuplexBoth : ui->radioOneDuplex))->setChecked(true);
 
     // Load window geometry
     QByteArray geometry = settings.windowGeometry();
@@ -1243,7 +1332,7 @@ void MainWindow::createMenus()
     helpMenu->addAction(aboutAction);
 
     // Update window title with version
-    setWindowTitle(QString("PrintMašina v1.0.0 - %1 datotek").arg(currentFiles.size()));
+    setWindowTitle(QString("Pripravljenih %1 datotek").arg(currentFiles.size()));
 }
 
 void MainWindow::onPrintCanceled()
