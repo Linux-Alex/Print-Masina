@@ -63,8 +63,13 @@ The DEB installs the application launcher. If you run a build directly, **Integr
 | Deutsch (German) | Included in v1.1.0 |
 | Italiano (Italian) | Available in source builds for the next release |
 | Magyar (Hungarian) | Available in source builds for the next release |
+| Español (Spanish) | Available in source builds for the next release |
+| Français (French) | Available in source builds for the next release |
+| Suomi (Finnish) | Available in source builds for the next release |
+| Svenska (Swedish) | Available in source builds for the next release |
+| 简体中文 (Simplified Chinese) | Available in source builds for the next release |
 
-The current source build lets you switch languages in **View → Language**, or follow your system settings. For a one-time override, close PrintMašina and start it with a flag such as `--language sl`, `--language it`, or `--language hu`. Regional codes such as `de-AT` and `de_AT` also work.
+The current source build lets you switch languages in **View → Language**, or follow your system settings. For a one-time override, close PrintMašina and start it with a flag such as `--language sl`, `--language it`, or `--language zh-CN`. Regional codes such as `de-AT` and `de_AT` also work.
 
 More languages are welcome. [Help translate PrintMašina on Weblate](https://hosted.weblate.org/engage/print-masina/). Translation contributions are licensed under GPL-3.0.
 
