@@ -11,6 +11,14 @@
     <context>
         <name>MainWindow</name>
         <message>
+            <source>Language</source>
+            <translation>Sprache</translation>
+        </message>
+        <message>
+            <source>System language</source>
+            <translation>Systemsprache</translation>
+        </message>
+        <message>
             <source>PrintMašina</source>
             <translation>PrintMašina</translation>
         </message>

@@ -8,6 +8,7 @@
 
 // Forward declarations
 class QLabel;
+class AppTranslations;
 class PlatformIntegration;
 
 QT_BEGIN_NAMESPACE
@@ -21,7 +22,7 @@ class MainWindow : public QMainWindow
     Q_OBJECT
 
 public:
-    MainWindow(QWidget *parent = nullptr, const QStringList &files = QStringList());
+    MainWindow(AppTranslations &translations, QWidget *parent = nullptr, const QStringList &files = {});
     ~MainWindow();
     void addFilesToList(const QStringList &files);
 
@@ -57,8 +58,10 @@ private:
     void saveSettings();
     void updateStatusBar();
     void createMenus();
+    void changeDisplayLanguage(const QString &language);
 
     Ui::MainWindow *ui;
+    AppTranslations &translations;
     QStringList currentFiles;
     QPrinter::DuplexMode duplexMode;
     QPrinter::ColorMode colorMode;

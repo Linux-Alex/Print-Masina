@@ -14,6 +14,16 @@ SettingsManager& SettingsManager::instance()
     return instance;
 }
 
+QString SettingsManager::displayLanguage() const
+{
+    return settings.value("options/displayLanguage").toString();
+}
+
+void SettingsManager::setDisplayLanguage(const QString &language)
+{
+    settings.setValue("options/displayLanguage", language);
+}
+
 QString SettingsManager::lastUsedPrinter() const
 {
     return settings.value("printer/lastUsed", "").toString();

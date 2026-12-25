@@ -1,10 +1,12 @@
 #include "mainwindow.h"
+#include "apptranslations.h"
 #include "./ui_mainwindow.h"
 #include "printprogressdialog.h"
 #include "settingsmanager.h"
 #include "platformintegration.h"
 #include "pdfprinter.h"
 #include <QApplication>
+#include <QActionGroup>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QDialogButtonBox>
@@ -13,6 +15,7 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QMenu>
+#include <QLocale>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPageSize>
@@ -48,9 +51,10 @@ QStringList droppedPdfs(const QMimeData *data)
 }
 }
 
-MainWindow::MainWindow(QWidget *parent, const QStringList &files)
+MainWindow::MainWindow(AppTranslations &translations, QWidget *parent, const QStringList &files)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
+    , translations(translations)
     , printingInProgress(false)
     , statsLabel(nullptr)
     , platformIntegration(new PlatformIntegration(this))
@@ -722,6 +726,7 @@ void MainWindow::createMenus()
     auto *view = menuBar()->addMenu(tr("&View"));
     auto *paths = view->addAction(tr("Show full paths"));
     paths->setCheckable(true);
+    paths->setChecked(showFullPaths);
     connect(paths, &QAction::toggled, this, [this](bool fullPaths) {
         showFullPaths = fullPaths;
         for (int i = 0; i < ui->listFilesToPrint->count(); ++i) {
@@ -732,7 +737,7 @@ void MainWindow::createMenus()
     });
     auto *icons = view->addAction(tr("Show file icons"));
     icons->setCheckable(true);
-    icons->setChecked(true);
+    icons->setChecked(showFileIcons);
     connect(icons, &QAction::toggled, this, [this](bool showIcons) {
         showFileIcons = showIcons;
         for (int i = 0; i < ui->listFilesToPrint->count(); ++i) {
@@ -741,6 +746,30 @@ void MainWindow::createMenus()
     });
     view->addSeparator();
     view->addAction(tr("Print statistics…"), this, &MainWindow::onShowStatistics);
+
+    auto *languageMenu = view->addMenu(tr("Language"));
+    auto *languageGroup = new QActionGroup(languageMenu);
+    const auto addLanguage = [&](const QString &code, const QString &name) {
+        auto *action = languageMenu->addAction(name);
+        action->setCheckable(true);
+        languageGroup->addAction(action);
+        action->setChecked(code == translations.language());
+        connect(action, &QAction::triggered, this, [this, code]() {
+            changeDisplayLanguage(code);
+        });
+    };
+    addLanguage({}, tr("System language"));
+    for (const QString &code : translations.availableLanguages()) {
+        const QLocale locale(code);
+        QString name = code == "en" ? QStringLiteral("English") : locale.nativeLanguageName();
+        if (name.isEmpty()) {
+            name = code;
+        } else if (code.contains('_')) {
+            QString tag = code;
+            name += QString(" (%1)").arg(tag.replace('_', '-'));
+        }
+        addLanguage(code, name);
+    }
 
 #if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
     auto *integration = menuBar()->addMenu(tr("&Integration"));
@@ -777,6 +806,29 @@ void MainWindow::createMenus()
                 .arg(QCoreApplication::applicationVersion(), qVersion()));
     });
     help->addAction(tr("About Qt"), qApp, &QApplication::aboutQt);
+}
+
+void MainWindow::changeDisplayLanguage(const QString &language)
+{
+    SettingsManager::instance().setDisplayLanguage(language);
+    if (language == translations.language()) {
+        return;
+    }
+
+    translations.setLanguage(language);
+    ui->retranslateUi(this);
+    ui->cmbPrinterList->setItemText(ui->cmbPrinterList->count() - 1, tr("PDF file"));
+    statusBar()->clearMessage();
+    updateStatusBar();
+    updatePrintButtonState();
+
+    for (QAction *action : menuBar()->actions()) {
+        if (QMenu *menu = action->menu()) {
+            menu->deleteLater();
+        }
+    }
+    menuBar()->clear();
+    createMenus();
 }
 
 void MainWindow::onShowStatistics()

@@ -11,6 +11,7 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets PrintSupport Pdf PdfWidgets Net
 
 qt_add_executable(PrintMasina
     main.cpp
+    apptranslations.cpp apptranslations.h
     mainwindow.cpp mainwindow.h mainwindow.ui
     printprogressdialog.cpp printprogressdialog.h
     pdfprinter.cpp pdfprinter.h
@@ -48,16 +49,17 @@ if(UNIX AND NOT APPLE)
     install(FILES packaging/printmasina.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
 endif()
 
-set(translation_sources
-    "${CMAKE_CURRENT_SOURCE_DIR}/i18n/PrintMasina_sl.ts"
-    "${CMAKE_CURRENT_SOURCE_DIR}/i18n/PrintMasina_de.ts"
+file(GLOB TS_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/i18n/PrintMasina_*.ts"
 )
-qt_add_translation(translation_catalogs ${translation_sources})
-qt_add_resources(PrintMasina translations
-    PREFIX "/i18n"
-    BASE "${CMAKE_CURRENT_BINARY_DIR}"
-    FILES ${translation_catalogs}
-)
+if(TS_FILES)
+    qt_add_translation(translation_catalogs ${TS_FILES})
+    qt_add_resources(PrintMasina translations
+        PREFIX "/i18n"
+        BASE "${CMAKE_CURRENT_BINARY_DIR}"
+        FILES ${translation_catalogs}
+    )
+endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/printmasina")

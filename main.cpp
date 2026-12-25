@@ -1,14 +1,13 @@
 #include "mainwindow.h"
+#include "apptranslations.h"
+#include "settingsmanager.h"
 #include "singleinstance.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
-#include <QLibraryInfo>
-#include <QLocale>
 #include <QMessageBox>
 #include <QTimer>
-#include <QTranslator>
 
 #ifdef Q_OS_WIN
 #include "windowsshell.h"
@@ -37,24 +36,14 @@ int main(int argc, char *argv[])
     parser.setApplicationDescription("PrintMašina — batch PDF printing");
     parser.addHelpOption();
     parser.addVersionOption();
-    const QCommandLineOption language("language", "Set the display language (en, sl, de).", "code");
+    const QCommandLineOption language("language", "Override the display language (for example de-AT).", "code");
     parser.addOption(language);
     parser.addPositionalArgument("files", "PDF files to add to the queue.", "[files…]");
     parser.process(arguments);
 
-    const QString localeName = parser.isSet(language) ? parser.value(language) : QLocale::system().name();
-    const QLocale locale(localeName);
-    const QString code = locale.name().section('_', 0, 0);
-    QTranslator uiTranslation;
-    QTranslator qtTranslation;
-    if (uiTranslation.load(":/i18n/PrintMasina_" + code + ".qm")) {
-        app.installTranslator(&uiTranslation);
-        const QString qtCatalog = (code == "sl" ? "qt_" : "qtbase_") + code;
-        if (qtTranslation.load(qtCatalog, QLibraryInfo::path(QLibraryInfo::TranslationsPath))
-            || qtTranslation.load(qtCatalog, QApplication::applicationDirPath() + "/translations")) {
-            app.installTranslator(&qtTranslation);
-        }
-    }
+    AppTranslations translations;
+    translations.setLanguage(parser.isSet(language) ? parser.value(language)
+                                                    : SettingsManager::instance().displayLanguage());
 
     QStringList files;
     for (const QString &file : parser.positionalArguments()) {
@@ -71,7 +60,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    MainWindow window(nullptr, files);
+    MainWindow window(translations, nullptr, files);
     const auto queueFiles = [&window](const QStringList &paths) {
         window.addFilesToList(paths);
         window.showNormal();

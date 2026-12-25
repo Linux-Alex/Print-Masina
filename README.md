@@ -57,7 +57,7 @@ On Linux, build the DEB with `cpack --config build-release/CPackConfig.cmake -G 
 
 ## Languages
 
-English is the source language. Slovenian and German are bundled and selected based on the system locale. To choose another language for a launch, close PrintMašina first and run it with `--language en`, `--language sl`, or `--language de`.
+English is the source language. Choose **View → Language** to switch translations immediately and save your preference. **System language** follows your system preferences. To override the language for one launch, close PrintMašina first and run it with `--language CODE`. Locale tags such as `de-AT` and `de_AT` are supported.
 
 ## Translations
 
@@ -69,7 +69,7 @@ Translation contributions are welcome and licensed under GPL-3.0.
 
 You can find additional badges under [Weblate status widgets](https://hosted.weblate.org/widgets/print-masina/).
 
-The Weblate desktop component uses the Qt Linguist catalogs in [i18n](i18n).
+The Weblate desktop component uses the Qt Linguist catalogs in [i18n](i18n). The build automatically bundles new `PrintMasina_*.ts` catalogs from that directory.
 
 | Setting | Value |
 | --- | --- |

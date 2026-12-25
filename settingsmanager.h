@@ -11,6 +11,9 @@ class SettingsManager
 public:
     static SettingsManager& instance();
 
+    QString displayLanguage() const;
+    void setDisplayLanguage(const QString &language);
+
     // Printer settings
     QString lastUsedPrinter() const;
     void setLastUsedPrinter(const QString &printer);
