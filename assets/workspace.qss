@@ -1,0 +1,125 @@
+#centralwidget {
+    background: #edf2f6;
+}
+#centralwidget QLabel, #centralwidget QRadioButton {
+    color: #172a3a;
+}
+#workspaceTitle {
+    font-size: 30px;
+    font-weight: 700;
+}
+#centralwidget #workspaceSubtitle, #centralwidget #queueHint,
+#centralwidget #emptyHint {
+    color: #4a5e70;
+}
+#workspaceSubtitle {
+    font-size: 14px;
+}
+#queueCard, #settingsCard {
+    background: #ffffff;
+    border: 1px solid #d5dfe8;
+    border-radius: 12px;
+}
+#queueTitle, #settingsTitle {
+    font-size: 18px;
+    font-weight: 700;
+}
+#centralwidget #queueCount {
+    background: #deefeb;
+    border-radius: 9px;
+    color: #15574b;
+    font-weight: 700;
+    padding: 3px 8px;
+}
+#printerLabel, #colorOptionsLabel, #duplexOptionsLabel {
+    font-weight: 700;
+}
+#emptyQueue {
+    background: #f5f8fa;
+    border: 2px dashed #bdcdd8;
+    border-radius: 8px;
+}
+#emptyTitle {
+    font-size: 17px;
+    font-weight: 700;
+}
+#centralwidget QPushButton, #centralwidget QComboBox {
+    background: #ffffff;
+    border: 1px solid #c8d6e0;
+    border-radius: 7px;
+    color: #172a3a;
+    min-height: 34px;
+    padding: 0 12px;
+}
+#centralwidget QPushButton:hover, #centralwidget QComboBox:hover {
+    background: #eff5f8;
+    border-color: #839cac;
+}
+#centralwidget QPushButton:pressed {
+    background: #dce8ee;
+}
+#centralwidget QPushButton:focus, #centralwidget QComboBox:focus {
+    border: 2px solid #137968;
+    padding: 0 11px;
+}
+#centralwidget QPushButton:disabled, #centralwidget QComboBox:disabled {
+    background: #f2f5f7;
+    border-color: #e0e7eb;
+    color: #536779;
+}
+#centralwidget #btnAdd {
+    background: #e2f1ed;
+    border-color: #b6d5cd;
+    color: #104c41;
+    font-weight: 700;
+}
+#centralwidget #btnAdd:hover {
+    background: #cce8e0;
+}
+#centralwidget #btnPrint {
+    background: #106a5c;
+    border-color: #106a5c;
+    color: #ffffff;
+    font-weight: 700;
+    min-height: 44px;
+}
+#centralwidget #btnPrint:hover {
+    background: #0c5348;
+}
+#centralwidget #btnPrint:focus {
+    border-color: #102a36;
+}
+#centralwidget #btnPrint:disabled {
+    background: #dce5e9;
+    border-color: #dce5e9;
+    color: #465e6a;
+}
+#centralwidget QListWidget {
+    background: #ffffff;
+    alternate-background-color: #f5f8fa;
+    border: 1px solid #d5dfe8;
+    border-radius: 8px;
+    color: #172a3a;
+    outline: none;
+    padding: 3px;
+}
+#centralwidget QListWidget:focus {
+    border-color: #137968;
+}
+#centralwidget QListWidget::item {
+    padding: 10px 8px;
+}
+#centralwidget QListWidget::item:selected {
+    background: #d6ede7;
+    color: #103f37;
+}
+#emptyQueue[dropActive="true"], #centralwidget QListWidget[dropActive="true"] {
+    background: #e2f1ed;
+    border: 2px dashed #137968;
+}
+#centralwidget QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 25px;
+    border: 0;
+}

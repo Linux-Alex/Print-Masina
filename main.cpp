@@ -1,97 +1,101 @@
 #include "mainwindow.h"
-
 #include "singleinstance.h"
+
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QFileInfo>
+#include <QLibraryInfo>
 #include <QLocale>
-#include <QTranslator>
 #include <QMessageBox>
-#include <QDebug>
+#include <QTimer>
+#include <QTranslator>
+
+#ifdef Q_OS_WIN
+#include "windowsshell.h"
+#endif
 
 int main(int argc, char *argv[])
 {
-    QApplication a(argc, argv);
+    QApplication app(argc, argv);
+    app.setApplicationDisplayName("PrintMašina");
+    app.setApplicationName("PrintMašina");
+    app.setApplicationVersion(PRINTMASINA_VERSION);
+    app.setWindowIcon(QIcon(":/icons/app.ico"));
 
-    // Set application metadata
-    a.setApplicationDisplayName("Print Mašina");
-    a.setApplicationName("PrintMašina");
-    a.setApplicationVersion("1.0.0");
-    a.setWindowIcon(QIcon(":/icons/app.ico"));
+    QStringList arguments = app.arguments();
+    bool embedding = false;
+#ifdef Q_OS_WIN
+    if (arguments.size() == 2 &&
+        (arguments.at(1).compare("-Embedding", Qt::CaseInsensitive) == 0 ||
+         arguments.at(1).compare("/Embedding", Qt::CaseInsensitive) == 0)) {
+        embedding = true;
+        arguments.removeLast();
+    }
+#endif
 
-    // Parse command line arguments BEFORE checking single instance
     QCommandLineParser parser;
-    parser.setApplicationDescription("PrintMašina - Batch PDF printer");
+    parser.setApplicationDescription("PrintMašina — batch PDF printing");
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addPositionalArgument("files", "PDF datoteke za tisanje", "[datoteke...]");
-    parser.process(a);
+    const QCommandLineOption language("language", "Set the display language (en, sl, de).", "code");
+    parser.addOption(language);
+    parser.addPositionalArgument("files", "PDF files to add to the queue.", "[files…]");
+    parser.process(arguments);
 
-    // Get files from command line
-    QStringList files = parser.positionalArguments();
-
-    qDebug() << "Command line files:" << files;
-
-    // Check for single instance
-    SingleInstance instance("PrintMašina_Instance");
-
-    if (instance.isAnotherRunning()) {
-        // Another instance is already running
-        qDebug() << "Another instance is running, sending files to it";
-
-        if (!files.isEmpty()) {
-            // Send files to existing instance
-            instance.sendArguments(files);
+    const QString localeName = parser.isSet(language) ? parser.value(language) : QLocale::system().name();
+    const QLocale locale(localeName);
+    const QString code = locale.name().section('_', 0, 0);
+    QTranslator uiTranslation;
+    QTranslator qtTranslation;
+    if (uiTranslation.load(":/i18n/PrintMasina_" + code + ".qm")) {
+        app.installTranslator(&uiTranslation);
+        const QString qtCatalog = (code == "sl" ? "qt_" : "qtbase_") + code;
+        if (qtTranslation.load(qtCatalog, QLibraryInfo::path(QLibraryInfo::TranslationsPath))
+            || qtTranslation.load(qtCatalog, QApplication::applicationDirPath() + "/translations")) {
+            app.installTranslator(&qtTranslation);
         }
-
-        // Show notification
-        // QMessageBox::information(nullptr, "PrintMašina",
-        //                          "PrintMašina je že zagnana.\n"
-        //                          "Datoteke so dodane v obstoječo instanco.");
-        return 0;
     }
 
-    // This is the first instance
+    QStringList files;
+    for (const QString &file : parser.positionalArguments()) {
+        files.append(QFileInfo(file).absoluteFilePath());
+    }
+
+    SingleInstance instance;
     if (!instance.tryToRun()) {
+        if (embedding || instance.sendArguments(files)) {
+            return 0;
+        }
         QMessageBox::critical(nullptr, "PrintMašina",
-                              "Napaka pri zagonu aplikacije.");
+            QApplication::translate("Application", "Could not reach the running instance of PrintMašina."));
         return 1;
     }
 
-    // Set Slovenian locale
-    QLocale local("sl_SI");
-    QLocale::setDefault(local);
+    MainWindow window(nullptr, files);
+    const auto queueFiles = [&window](const QStringList &paths) {
+        window.addFilesToList(paths);
+        window.showNormal();
+        window.raise();
+        window.activateWindow();
+    };
+    QObject::connect(&instance, &SingleInstance::newInstanceStarted, &window, queueFiles);
 
-    QTranslator translator;
-    const QStringList uiLanguages = QLocale::system().uiLanguages();
-    for (const QString &locale : uiLanguages) {
-        const QString baseName = "PrintMasina_" + QLocale(locale).name();
-        if (translator.load(":/i18n/" + baseName)) {
-            a.installTranslator(&translator);
-            break;
-        }
+#ifdef Q_OS_WIN
+    WindowsShell shell;
+    QObject::connect(&shell, &WindowsShell::filesSelected, &window, queueFiles);
+    if (embedding && !shell.isAvailable()) {
+        return 1;
+    }
+#endif
+    if (embedding) {
+        QTimer::singleShot(20000, &window, [&window]() {
+            if (!window.isVisible()) {
+                QApplication::quit();
+            }
+        });
+    } else {
+        window.show();
     }
 
-    // Create main window
-    MainWindow w;
-
-    // Connect to receive files from other instances
-    QObject::connect(&instance, &SingleInstance::newInstanceStarted,
-                     &w, [&w](const QStringList &newFiles) {
-                         qDebug() << "MainWindow received files from another instance:" << newFiles;
-                         w.addFilesToList(newFiles);
-
-                         // Optional: Bring window to front
-                         w.show();
-                         w.raise();
-                         w.activateWindow();
-                     });
-
-    // Add initial files from command line
-    if (!files.isEmpty()) {
-        w.addFilesToList(files);
-    }
-
-    w.show();
-
-    return a.exec();
+    return app.exec();
 }

@@ -1,68 +1,57 @@
 #include "pdfprinter.h"
+
 #include <QPainter>
-#include <QPrintDialog>
+#include <QPdfDocument>
+#include <QPrinter>
 
-PdfPrinter::PdfPrinter(QObject *parent)
-    : QObject(parent)
+bool PdfPrinter::drawDocument(QPdfDocument &document, QPrinter &printer, QPainter &painter,
+                              bool &hasPages, const std::function<bool()> &canContinue)
 {
-
-}
-
-bool PdfPrinter::print(const QString &filePath, const QString &printerName, QPrinter::ColorMode colorMode, QPrinter::DuplexMode duplexMode)
-{
-    // Load PDF
-    if (pdfDocument.load(filePath) != QPdfDocument::Error::None) {
-        emit error(QString("Napaka pri nalaganju PDF: %1").arg(filePath));
+    const QRectF printableArea = printer.pageLayout().paintRectPixels(printer.resolution());
+    if (printableArea.isEmpty() || document.pageCount() == 0) {
         return false;
     }
 
-    // Setup printer
-    QPrinter printer(QPrinter::HighResolution);
-    printer.setPrinterName(printerName);
-    printer.setColorMode(colorMode);
-    printer.setDuplex(duplexMode);
-    printer.setFullPage(true);
-
-    // Show print dialog
-    QPrintDialog printDialog(&printer);
-    if (printDialog.exec() != QDialog::Accepted) {
-        return false;
-    }
-
-    // Start painting
-    QPainter painter;
-    if (!painter.begin(&printer)) {
-        emit error("Napaka pri inicializaciji printerja");
-        return false;
-    }
-
-    // Print all pages
-    int pageCount = pdfDocument.pageCount();
-    for (int page = 0; page < pageCount; ++page) {
-        emit progress(page + 1, pageCount);
-
-        // Get page as image
-        QSizeF pageSize = pdfDocument.pagePointSize(page);
-        QRectF pageRect(0, 0, pageSize.width(), pageSize.height());
-
-        // Scale to fit printer page
-        QRectF printerRect = printer.pageRect(QPrinter::DevicePixel);
-        QImage pageImage = pdfDocument.render(page, printerRect.size().toSize());
-
-        if (!pageImage.isNull()) {
-            painter.drawImage(printerRect, pageImage);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    for (int page = 0; page < document.pageCount(); ++page) {
+        if (!canContinue()) {
+            return false;
         }
 
-        // Create new page if not the last one
-        if (page < pageCount - 1) {
-            if (!printer.newPage()) {
-                emit error("Napaka pri ustvarjanju nove strani");
-                break;
-            }
+        QSizeF pageSize = document.pagePointSize(page);
+        if (pageSize.isEmpty()) {
+            return false;
         }
-    }
 
-    painter.end();
-    pdfDocument.close();
+        pageSize.scale(printableArea.size(), Qt::KeepAspectRatio);
+        QRectF target(QPointF(), pageSize);
+        target.moveCenter(printableArea.center());
+
+        // Limit raster size on high-resolution printers while retaining the PDF aspect ratio.
+        const qreal rasterScale = qMin(1.0, 300.0 / printer.resolution());
+        const QSize rasterSize(qMax(1, qRound(pageSize.width() * rasterScale)),
+                               qMax(1, qRound(pageSize.height() * rasterScale)));
+        QImage rendered = document.render(page, rasterSize);
+        if (rendered.isNull()) {
+            return false;
+        }
+
+        if (hasPages && !printer.newPage()) {
+            return false;
+        }
+
+        // PDF transparency should be printed on white paper, including in grayscale.
+        if (printer.colorMode() == QPrinter::GrayScale) {
+            QImage flattened(rasterSize, QImage::Format_RGB32);
+            flattened.fill(Qt::white);
+            QPainter compositor(&flattened);
+            compositor.drawImage(0, 0, rendered);
+            compositor.end();
+            rendered = flattened.convertToFormat(QImage::Format_Grayscale8);
+        }
+
+        painter.drawImage(target, rendered);
+        hasPages = true;
+    }
     return true;
 }

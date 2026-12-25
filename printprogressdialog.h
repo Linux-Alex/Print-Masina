@@ -2,39 +2,29 @@
 #define PRINTPROGRESSDIALOG_H
 
 #include <QDialog>
-#include <QLabel>
-#include <QProgressBar>
 
-QT_BEGIN_NAMESPACE
-namespace Ui {
-class PrintProgressDialog;
-}
-QT_END_NAMESPACE
+class QLabel;
+class QProgressBar;
+class QPushButton;
 
 class PrintProgressDialog : public QDialog
 {
     Q_OBJECT
+
 public:
     explicit PrintProgressDialog(int totalFiles, QWidget *parent = nullptr);
-    ~PrintProgressDialog();
-
     void setCurrentFile(const QString &filename);
     void setProgress(int value);
-    bool wasCanceled() const;
+    bool wasCanceled() const { return canceled; }
 
-signals:
-    void canceled();
-
-private slots:
-    void onCancel();
+public slots:
+    void reject() override;
 
 private:
     QProgressBar *progressBar;
     QLabel *currentFileLabel;
-    QLabel *statusLabel;
     QPushButton *cancelButton;
-    bool m_canceled;
-
+    bool canceled = false;
 };
 
-#endif // PRINTPROGRESSDIALOG_H
+#endif

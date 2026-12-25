@@ -1,30 +1,17 @@
 #ifndef PDFPRINTER_H
 #define PDFPRINTER_H
 
-#include <QObject>
 #include <QString>
-#include <QPrinter>
-#include <QPdfDocument>
+#include <functional>
 
+class QPainter;
+class QPdfDocument;
+class QPrinter;
 
-class PdfPrinter : public QObject
+namespace PdfPrinter
 {
-    Q_OBJECT
+bool drawDocument(QPdfDocument &document, QPrinter &printer, QPainter &painter,
+                  bool &hasPages, const std::function<bool()> &canContinue);
+}
 
-public:
-    explicit PdfPrinter(QObject *parent = nullptr);
-
-    bool print(const QString &filePath,
-               const QString &printerName,
-               QPrinter::ColorMode colorMode,
-               QPrinter::DuplexMode duplexMode);
-
-signals:
-    void progress(int currentPage, int totalPages);
-    void error(const QString &message);
-
-private:
-    QPdfDocument pdfDocument;
-};
-
-#endif // PDFPRINTER_H
+#endif

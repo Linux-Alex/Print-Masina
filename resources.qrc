@@ -2,4 +2,7 @@
     <qresource prefix="/icons">
         <file>app.ico</file>
     </qresource>
+    <qresource prefix="/">
+        <file>assets/workspace.qss</file>
+    </qresource>
 </RCC>

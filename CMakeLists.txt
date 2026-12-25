@@ -1,106 +1,73 @@
 cmake_minimum_required(VERSION 3.16)
-
-project(PrintMasina VERSION 0.1 LANGUAGES CXX)
+project(PrintMasina VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets LinguistTools Gui PrintSupport Pdf PdfWidgets SvgWidgets Network)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets LinguistTools Gui PrintSupport Pdf PdfWidgets SvgWidgets Network)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets PrintSupport Pdf PdfWidgets Network LinguistTools)
 
-set(TS_FILES PrintMasina_sl_SI.ts)
-
-set(PROJECT_SOURCES
-        main.cpp
-        mainwindow.cpp
-        mainwindow.h
-        mainwindow.ui
-        ${TS_FILES}
+qt_add_executable(PrintMasina
+    main.cpp
+    mainwindow.cpp mainwindow.h mainwindow.ui
+    printprogressdialog.cpp printprogressdialog.h
+    pdfprinter.cpp pdfprinter.h
+    settingsmanager.cpp settingsmanager.h
+    platformintegration.cpp platformintegration.h
+    singleinstance.cpp singleinstance.h
+    resources.qrc
 )
 
-if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    qt_add_executable(PrintMasina
-        MANUAL_FINALIZATION
-        ${PROJECT_SOURCES}
-        printprogressdialog.ui
-        printprogressdialog.h printprogressdialog.cpp
-        pdfprinter.h pdfprinter.cpp
-        settingsmanager.h settingsmanager.cpp
-        platformintegration.h platformintegration.cpp
-        printersvgwidget.h printersvgwidget.cpp
-        resources.qrc
-        app.rc
-        singleinstance.h singleinstance.cpp
-    )
-    target_include_directories(PrintMasina PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-# Define target properties for Android with Qt 6 as:
-#    set_property(TARGET PrintMasina APPEND PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR
-#                 ${CMAKE_CURRENT_SOURCE_DIR}/android)
-# For more information, see https://doc.qt.io/qt-6/qt-add-executable.html#target-creation
+target_compile_definitions(PrintMasina PRIVATE PRINTMASINA_VERSION="${PROJECT_VERSION}")
+target_link_libraries(PrintMasina PRIVATE Qt6::Widgets Qt6::PrintSupport Qt6::Pdf Qt6::PdfWidgets Qt6::Network)
 
-    qt_create_translation(QM_FILES ${CMAKE_SOURCE_DIR} ${TS_FILES})
-else()
-    if(ANDROID)
-        add_library(PrintMasina SHARED
-            ${PROJECT_SOURCES}
-        )
-# Define properties for Android with Qt 5 after find_package() calls as:
-#    set(ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android")
-    else()
-        add_executable(PrintMasina
-            ${PROJECT_SOURCES}
-        )
-    endif()
-
-    qt5_create_translation(QM_FILES ${CMAKE_SOURCE_DIR} ${TS_FILES})
+if(MSVC)
+    target_compile_options(PrintMasina PRIVATE /utf-8)
 endif()
 
 if(WIN32)
-    target_link_libraries(PrintMasina PRIVATE Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Gui
-        Qt${QT_VERSION_MAJOR}::PrintSupport
-        Qt${QT_VERSION_MAJOR}::Pdf
-        Qt${QT_VERSION_MAJOR}::PdfWidgets
-        Qt${QT_VERSION_MAJOR}::SvgWidgets
-        Qt${QT_VERSION_MAJOR}::Network
-        shell32  # For SHChangeNotify
-    )
-else()
-    target_link_libraries(PrintMasina PRIVATE Qt${QT_VERSION_MAJOR}::Widgets
-        Qt${QT_VERSION_MAJOR}::Gui
-        Qt${QT_VERSION_MAJOR}::PrintSupport
-        Qt${QT_VERSION_MAJOR}::Pdf
-        Qt${QT_VERSION_MAJOR}::PdfWidgets
-        Qt${QT_VERSION_MAJOR}::SvgWidgets
-        Qt${QT_VERSION_MAJOR}::Network
-    )
+    enable_language(RC)
+    target_sources(PrintMasina PRIVATE app.rc windowsshell.cpp windowsshell.h)
+    target_link_libraries(PrintMasina PRIVATE shell32 ole32 uuid)
 endif()
 
-# Qt for iOS sets MACOSX_BUNDLE_GUI_IDENTIFIER automatically since Qt 6.1.
-# If you are developing for iOS or macOS you should consider setting an
-# explicit, fixed bundle identifier manually though.
-if(${QT_VERSION} VERSION_LESS 6.1.0)
-  set(BUNDLE_ID_OPTION MACOSX_BUNDLE_GUI_IDENTIFIER com.example.PrintMasina)
-endif()
 set_target_properties(PrintMasina PROPERTIES
-    ${BUNDLE_ID_OPTION}
+    MACOSX_BUNDLE_GUI_IDENTIFIER org.mywire.runon.PrintMasina
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
-    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE TRUE
 )
 
 include(GNUInstallDirs)
-install(TARGETS PrintMasina
-    BUNDLE DESTINATION .
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+install(TARGETS PrintMasina BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(UNIX AND NOT APPLE)
+    install(FILES packaging/org.mywire.runon.PrintMasina.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES packaging/printmasina.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+endif()
+
+set(translation_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/i18n/PrintMasina_sl.ts"
+    "${CMAKE_CURRENT_SOURCE_DIR}/i18n/PrintMasina_de.ts"
+)
+qt_add_translation(translation_catalogs ${translation_sources})
+qt_add_resources(PrintMasina translations
+    PREFIX "/i18n"
+    BASE "${CMAKE_CURRENT_BINARY_DIR}"
+    FILES ${translation_catalogs}
 )
 
-if(QT_VERSION_MAJOR EQUAL 6)
-    qt_finalize_executable(PrintMasina)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/printmasina")
+    set(CPACK_GENERATOR DEB)
+    set(CPACK_PACKAGE_NAME printmasina)
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Batch PDF printing")
+    set(CPACK_PACKAGE_CONTACT "PrintMašina maintainers")
+    set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "cups-client, qt6-translations-l10n")
+    set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+    include(CPack)
 endif()

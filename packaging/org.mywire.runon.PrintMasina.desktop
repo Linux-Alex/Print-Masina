@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PrintMašina
+Comment=Batch print PDF documents
+Comment[sl]=Skupinsko tiskanje dokumentov PDF
+Comment[de]=PDF-Dokumente im Stapel drucken
+Exec=PrintMasina %F
+Icon=printmasina
+Terminal=false
+Categories=Office;
+MimeType=application/pdf;

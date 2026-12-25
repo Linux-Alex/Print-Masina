@@ -1,167 +1,110 @@
 #include "singleinstance.h"
-#include <QCoreApplication>
-#include <QDataStream>
-#include <QDebug>
 
-SingleInstance::SingleInstance(const QString &key, QObject *parent)
+#include <QCryptographicHash>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocalSocket>
+#include <QStandardPaths>
+#include <QThread>
+
+namespace
+{
+constexpr int maxMessage = 4 * 1024 * 1024;
+
+QString instanceDirectory()
+{
+    QString directory = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (directory.isEmpty()) {
+        directory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    }
+    QDir().mkpath(directory);
+    return directory;
+}
+
+QString socketName()
+{
+    const QByteArray id = QCryptographicHash::hash(instanceDirectory().toUtf8(), QCryptographicHash::Sha256);
+    return QString("PrintMasina-%1").arg(QString::fromLatin1(id.toHex().left(16)));
+}
+}
+
+SingleInstance::SingleInstance(QObject *parent)
     : QObject(parent)
-    , m_key(key)
-    , m_memLockKey(m_key + "_mem_lock")
-    , m_sharedMemKey(m_key + "_shared_mem")
-    , m_socketName(m_key + "_socket")
-    , m_sharedMem(m_sharedMemKey)
-    , m_memLock(m_memLockKey, 1)
-    , m_localServer(nullptr)
+    , lock(QDir(instanceDirectory()).filePath("printmasina.lock"))
 {
-}
-
-SingleInstance::~SingleInstance()
-{
-    release();
-}
-
-bool SingleInstance::isAnotherRunning()
-{
-    if (m_sharedMem.isAttached()) {
-        return false;
-    }
-
-    m_memLock.acquire();
-    const bool isRunning = m_sharedMem.attach();
-    if (isRunning) {
-        m_sharedMem.detach();
-    }
-    m_memLock.release();
-
-    return isRunning;
+    lock.setStaleLockTime(0);
+    server.setSocketOptions(QLocalServer::UserAccessOption);
+    connect(&server, &QLocalServer::newConnection, this, [this]() {
+        while (QLocalSocket *client = server.nextPendingConnection()) {
+            client->setReadBufferSize(maxMessage);
+            const auto read = [this, client]() {
+                if (client->canReadLine()) {
+                    const QJsonDocument data = QJsonDocument::fromJson(client->readLine(maxMessage));
+                    if (data.isArray()) {
+                        QStringList files;
+                        for (const QJsonValue &value : data.array()) {
+                            if (value.isString()) {
+                                files.append(value.toString());
+                            }
+                        }
+                        client->write("ok\n");
+                        client->disconnectFromServer();
+                        emit newInstanceStarted(files);
+                        return;
+                    }
+                    client->abort();
+                } else if (client->bytesAvailable() >= maxMessage) {
+                    client->abort();
+                }
+            };
+            connect(client, &QLocalSocket::readyRead, this, read);
+            connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
+            if (client->state() == QLocalSocket::UnconnectedState) {
+                client->deleteLater();
+            } else {
+                read();
+            }
+        }
+    });
 }
 
 bool SingleInstance::tryToRun()
 {
-    if (isAnotherRunning()) {
+    if (!lock.tryLock()) {
         return false;
     }
 
-    m_memLock.acquire();
-    const bool result = m_sharedMem.create(sizeof(quint64));
-    m_memLock.release();
-
-    if (!result) {
-        release();
+    QLocalServer::removeServer(socketName());
+    if (!server.listen(socketName())) {
+        lock.unlock();
         return false;
     }
-
-    // Create local server to receive messages from other instances
-    m_localServer = new QLocalServer(this);
-    connect(m_localServer, &QLocalServer::newConnection,
-            this, &SingleInstance::handleNewConnection);
-
-    // Remove any existing server with the same name
-    QLocalServer::removeServer(m_socketName);
-
-    if (!m_localServer->listen(m_socketName)) {
-        qWarning() << "Failed to create local server:" << m_localServer->errorString();
-        delete m_localServer;
-        m_localServer = nullptr;
-        return false;
-    }
-
     return true;
 }
 
-void SingleInstance::release()
+bool SingleInstance::sendArguments(const QStringList &args) const
 {
-    if (m_localServer) {
-        m_localServer->close();
-        delete m_localServer;
-        m_localServer = nullptr;
+    const QByteArray packet = QJsonDocument(QJsonArray::fromStringList(args)).toJson(QJsonDocument::Compact) + '\n';
+    if (packet.size() >= maxMessage) {
+        return false;
     }
 
-    m_memLock.acquire();
-    if (m_sharedMem.isAttached()) {
-        m_sharedMem.detach();
-    }
-    m_memLock.release();
-}
-
-void SingleInstance::sendArguments(const QStringList &args)
-{
-    if (args.isEmpty()) {
-        return;
-    }
-
-    // Connect to the existing instance
-    QLocalSocket socket;
-    socket.connectToServer(m_socketName);
-
-    if (socket.waitForConnected(1000)) {
-        QByteArray buffer;
-        QDataStream stream(&buffer, QIODevice::WriteOnly);
-        stream.setVersion(QDataStream::Qt_6_0);
-
-        // Write the arguments
-        stream << args;
-
-        // Write the size first
-        qint32 size = buffer.size();
-        socket.write(reinterpret_cast<const char*>(&size), sizeof(qint32));
-
-        // Then write the data
-        socket.write(buffer);
-        socket.flush();
-        socket.waitForBytesWritten(1000);
-        socket.disconnectFromServer();
-
-        qDebug() << "Sent arguments to existing instance:" << args;
-    } else {
-        qWarning() << "Failed to connect to existing instance:" << socket.errorString();
-    }
-}
-
-void SingleInstance::handleNewConnection()
-{
-    QLocalSocket *socket = m_localServer->nextPendingConnection();
-    if (socket) {
-        connect(socket, &QLocalSocket::readyRead, this, &SingleInstance::readSocket);
-        connect(socket, &QLocalSocket::disconnected, socket, &QLocalSocket::deleteLater);
-    }
-}
-
-void SingleInstance::readSocket()
-{
-    QLocalSocket *socket = qobject_cast<QLocalSocket*>(sender());
-    if (!socket) {
-        return;
-    }
-
-    QDataStream stream(socket);
-    stream.setVersion(QDataStream::Qt_6_0);
-
-    while (socket->bytesAvailable() > 0) {
-        // Read the size first
-        if (socket->bytesAvailable() < static_cast<int>(sizeof(qint32))) {
-            return;
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 2500) {
+        QLocalSocket client;
+        client.connectToServer(socketName());
+        if (client.waitForConnected(150)) {
+            if (client.write(packet) != packet.size()) {
+                return false;
+            }
+            client.flush();
+            return (client.canReadLine() || client.waitForReadyRead(2000))
+                && client.readLine() == "ok\n";
         }
-
-        qint32 size;
-        stream.readRawData(reinterpret_cast<char*>(&size), sizeof(qint32));
-
-        // Wait for the complete data
-        while (socket->bytesAvailable() < size) {
-            socket->waitForReadyRead(100);
-        }
-
-        // Read the data
-        QByteArray buffer = socket->read(size);
-        QDataStream dataStream(&buffer, QIODevice::ReadOnly);
-        dataStream.setVersion(QDataStream::Qt_6_0);
-
-        QStringList args;
-        dataStream >> args;
-
-        if (!args.isEmpty()) {
-            qDebug() << "Received arguments from new instance:" << args;
-            emit newInstanceStarted(args);
-        }
+        QThread::msleep(40);
     }
+    return false;
 }

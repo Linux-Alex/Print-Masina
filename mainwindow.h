@@ -7,7 +7,6 @@
 #include <QListWidgetItem>
 
 // Forward declarations
-class PrintProgressDialog;
 class QLabel;
 class PlatformIntegration;
 
@@ -28,7 +27,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent *event) override;
-    void showEvent(QShowEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dragLeaveEvent(QDragLeaveEvent *event) override;
@@ -43,22 +42,17 @@ private slots:
     void onPrinterChanged(int index);
     void onColorModeChanged(bool checked);
     void onDuplexModeChanged(bool checked);
-    void onFilesListOrderChanged();
-    void onPrintCanceled();
     void onAdvancedSettings();
     void onShowStatistics();
-    void onClearRecentFiles();
-    void onContextMenuInstall();
-    void onContextMenuUninstall();
-    void onIntegrationStatusChanged(bool installed);
 
 private:
     void setupUi();
     void loadInitialFiles(const QStringList &files);
     void setupConnections();
-    void retranslateUi();
     void printFiles();
-    bool printPdfFile(const QString &filePath, QPrinter &printer);
+    bool showBatchPreview(const QStringList &files);
+    void setDropActive(bool active);
+    QIcon documentIcon() const;
     void loadSettings();
     void saveSettings();
     void updateStatusBar();
@@ -69,17 +63,12 @@ private:
     QPrinter::DuplexMode duplexMode;
     QPrinter::ColorMode colorMode;
     QString selectedPrinter;
-    PrintProgressDialog *progressDialog;
     bool printingInProgress;
+    bool showFullPaths = false;
+    bool showFileIcons = true;
 
     // Status bar widgets
-    QLabel *statusLabel;
     QLabel *statsLabel;
-
-    // Printer
-    void startNextPrintJob();
-    void finishPrinting();
-    void printFilesSequentially(int copies);
 
     PlatformIntegration *platformIntegration;
 
