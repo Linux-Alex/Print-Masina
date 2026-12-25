@@ -55,11 +55,21 @@ cmake --build build-release --config Release
 
 On Linux, build the DEB with `cpack --config build-release/CPackConfig.cmake -G DEB`. On Windows, run your Qt kit's `windeployqt --release` on the built executable before zipping the executable and deployed DLLs together.
 
-## Languages and Weblate
+## Languages
 
 English is the source language. Slovenian and German are bundled and selected based on the system locale. To choose another language for a launch, close PrintMašina first and run it with `--language en`, `--language sl`, or `--language de`.
 
-The Qt Linguist catalogs live in [i18n](i18n). In Weblate, add a component for the GitHub repository after it is created, using these settings.
+## Translations
+
+Help translate PrintMašina into your language using Weblate.
+
+[![Translation status](https://hosted.weblate.org/widget/print-masina/svg-badge.svg)](https://hosted.weblate.org/engage/print-masina/)
+
+Translation contributions are welcome and licensed under GPL-3.0.
+
+You can find additional badges under [Weblate status widgets](https://hosted.weblate.org/widgets/print-masina/).
+
+The Weblate desktop component uses the Qt Linguist catalogs in [i18n](i18n).
 
 | Setting | Value |
 | --- | --- |
