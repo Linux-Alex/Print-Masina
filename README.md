@@ -16,8 +16,8 @@ Created by [Linux-Alex](https://github.com/Linux-Alex).
 
 | Platform | Package |
 | --- | --- |
-| Windows x64 | [Portable ZIP](https://github.com/Linux-Alex/Print-Masina/releases/download/v1.1.0/PrintMasina-1.1.0-windows-x64.zip) |
-| Ubuntu 26.04 x86-64 | [DEB package](https://github.com/Linux-Alex/Print-Masina/releases/download/v1.1.0/printmasina_1.1.0_amd64.deb) |
+| Windows x64 | [Portable ZIP](https://github.com/Linux-Alex/Print-Masina/releases/download/v1.1.1/PrintMasina-1.1.1-windows-x64.zip) |
+| Ubuntu 26.04 x86-64 | [DEB package](https://github.com/Linux-Alex/Print-Masina/releases/download/v1.1.1/printmasina_1.1.1_amd64.deb) |
 | Other Linux distributions | [Build from source](#build-from-source) |
 
 ## Print a batch
@@ -33,7 +33,7 @@ Use **Integration → Disable file manager integration** before deleting the por
 
 ### Linux
 
-Install the DEB with `sudo apt install ./printmasina_1.1.0_amd64.deb`. Open the app and drop PDFs into the queue, select **Open With → PrintMašina** in your file manager, or pass paths from a terminal.
+Install the DEB with `sudo apt install ./printmasina_1.1.1_amd64.deb`. Open the app and drop PDFs into the queue, select **Open With → PrintMašina** in your file manager, or pass paths from a terminal.
 
 ~~~sh
 PrintMasina "Dispatch labels.pdf" "Packing slips.pdf"
@@ -56,20 +56,22 @@ The DEB installs the application launcher. If you run a build directly, **Integr
 
 ## Languages and translations
 
-| Language | Availability |
-| --- | --- |
-| English | Source language, included in v1.1.0 |
-| Slovenščina (Slovenian) | Included in v1.1.0 |
-| Deutsch (German) | Included in v1.1.0 |
-| Italiano (Italian) | Available in source builds for the next release |
-| Magyar (Hungarian) | Available in source builds for the next release |
-| Español (Spanish) | Available in source builds for the next release |
-| Français (French) | Available in source builds for the next release |
-| Suomi (Finnish) | Available in source builds for the next release |
-| Svenska (Swedish) | Available in source builds for the next release |
-| 简体中文 (Simplified Chinese) | Available in source builds for the next release |
+The v1.1.1 packages include ten interface languages.
 
-The current source build lets you switch languages in **View → Language**, or follow your system settings. For a one-time override, close PrintMašina and start it with a flag such as `--language sl`, `--language it`, or `--language zh-CN`. Regional codes such as `de-AT` and `de_AT` also work.
+| Language | Locale code |
+| --- | --- |
+| English | `en` (source language) |
+| Slovenščina (Slovenian) | `sl` |
+| Deutsch (German) | `de` |
+| Italiano (Italian) | `it` |
+| Magyar (Hungarian) | `hu` |
+| Español (Spanish) | `es` |
+| Français (French) | `fr` |
+| Suomi (Finnish) | `fi` |
+| Svenska (Swedish) | `sv` |
+| 简体中文 (Simplified Chinese) | `zh-Hans` |
+
+Choose **View → Language** to switch languages immediately or follow your system settings. For a one-time override, close PrintMašina and start it with a flag such as `--language sl`, `--language it`, or `--language zh-CN`. Regional codes such as `de-AT` and `de_AT` also work.
 
 More languages are welcome. [Help translate PrintMašina on Weblate](https://hosted.weblate.org/engage/print-masina/). Translation contributions are licensed under GPL-3.0.
 

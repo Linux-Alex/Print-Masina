@@ -1,7 +1,8 @@
-# PrintMašina 1.1.0
+# PrintMašina 1.1.1
 
-- Select multiple PDFs in Windows File Explorer and open them together with **Print with PrintMašina**. The command can be enabled from the app for the current Windows account.
-- Reorder the print queue, preview the selected PDFs, and print the batch or save it as one PDF.
-- Print jobs honor the selected printer and print-dialog settings. PDF rendering preserves page proportions, and failed documents are reported by name.
-- English is the source language, with Slovenian and German translations included.
-- This release includes original app artwork, fresh screenshots, a Windows x64 portable ZIP, and an Ubuntu 26.04 x86-64 DEB.
+- Adds Italian, Hungarian, Spanish, French, Finnish, Swedish, and Simplified Chinese. English, Slovenian, and German are also included, for a total of ten interface languages.
+- Adds **View → Language**. Switch languages immediately, save your choice, or follow the system language.
+- Supports regional locale codes such as de-AT and zh-CN. When a regional catalog is unavailable, the app uses the base translation if available.
+- Automatically bundles new Qt Linguist catalogs contributed through Weblate.
+
+Downloads include a Windows x64 portable ZIP, an Ubuntu 26.04 x86-64 DEB, a source archive, and SHA-256 checksums. The packages include the GNU GPLv3 license.
