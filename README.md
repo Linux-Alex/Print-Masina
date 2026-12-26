@@ -73,7 +73,13 @@ The v1.1.1 packages include ten interface languages.
 
 Choose **View → Language** to switch languages immediately or follow your system settings. For a one-time override, close PrintMašina and start it with a flag such as `--language sl`, `--language it`, or `--language zh-CN`. Regional codes such as `de-AT` and `de_AT` also work.
 
-More languages are welcome. [Help translate PrintMašina on Weblate](https://hosted.weblate.org/engage/print-masina/). Translation contributions are licensed under GPL-3.0.
+### Help translate PrintMašina
+
+1. Open [PrintMašina on Weblate](https://hosted.weblate.org/engage/print-masina/) and sign in.
+2. Select your language in the **Desktop application** component. If it is missing, choose **Start new translation** in Weblate.
+3. Translate or review strings. Keep placeholders such as `%1` and `%2` intact, and leave the app name **PrintMašina** as written.
+
+Translation contributions are licensed under GPL-3.0.
 
 <details>
 <summary>Weblate configuration</summary>
