@@ -12,31 +12,31 @@
     <name>MainWindow</name>
     <message>
         <source>Language</source>
-        <translation type="unfinished"></translation>
+        <translation>Keel</translation>
     </message>
     <message>
         <source>System language</source>
-        <translation type="unfinished"></translation>
+        <translation>Süsteemi keel</translation>
     </message>
     <message>
         <source>PrintMašina</source>
-        <translation type="unfinished"></translation>
+        <translation>PrintMašina</translation>
     </message>
     <message>
         <source>Batch printing</source>
-        <translation type="unfinished"></translation>
+        <translation>Pakktöötlus printimisel</translation>
     </message>
     <message>
         <source>Queue your PDFs and print them in order.</source>
-        <translation type="unfinished"></translation>
+        <translation>Pane oma PDF-failid järjekorda ja prindi nad sellisena.</translation>
     </message>
     <message>
         <source>Print queue</source>
-        <translation type="unfinished"></translation>
+        <translation>Printimisjärjekord</translation>
     </message>
     <message>
         <source>Add PDFs…</source>
-        <translation type="unfinished"></translation>
+        <translation>Lisa PDF-faile…</translation>
     </message>
     <message>
         <source>Drag documents to change the print order.</source>
